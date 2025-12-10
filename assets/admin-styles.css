@@ -83,3 +83,50 @@ ol.z-auth-action-list {
 	60% { transform: scale(1.2); }
 	100% { transform: scale(1); }
 }
+.zad-log-box {
+    margin: 1rem 0 2rem 0;
+    padding: 0.5rem 1rem 1rem 1rem;
+    border: 1px solid #fff;
+    background: rgba(255,255,255,0.3);
+}
+.zad-log-box p:last-child {
+    padding-bottom: 0;
+}
+a.has-dashicon:has(.dashicons-external) {
+    font-weight: 580;
+    margin-left: 10px;
+}
+.has-dashicon .dashicons.dashicons-external {
+    font-size: inherit;
+    display: inline;
+    width: unset;
+    height: unset;
+    text-decoration: none;
+    vertical-align: bottom;
+    line-height: inherit;
+}
+
+/* Mark protected files in the media library */
+.z-authorized-downloads-protected:after {
+    content: "\f160"; /* dashicons-lock */
+    font-family: "dashicons";
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    font-size: 18px;
+    color: #fff;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background-color: #d63638;
+    border-radius: 50%;
+}
+.z_auth_protected.column-z_auth_protected .dashicons.dashicons-unlock {
+    color: #dae1e8;
+}
+.z_auth_protected.column-z_auth_protected .dashicons.dashicons-lock {
+    color: #d63638;
+}

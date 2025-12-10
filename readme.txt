@@ -2,9 +2,9 @@
 Contributors: zodannl, martenmoolenaar
 Tags: protected downloads, authorization, files, attachments, downloads
 Requires at least: 5.5
-Tested up to: 6.8
-Version: 1.2.4
-Stable tag: 1.2.4
+Tested up to: 6.9
+Version: 1.2.5
+Stable tag: 1.2.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -41,8 +41,7 @@ No. The plugin will manage the `.htaccess` rules for you when you save settings.
 
 = Do you have plans to improve the plugin? =
 We currently have on our roadmap:
-* Adding information to the media overview screen.
-* Make the plugin pluggable.
+* Make the plugin pluggable - adding hooks for certain checks.
 * Adding a custom capability to manage which users can edit settings (both general and per file).
 * Adding more translations.
 
@@ -60,6 +59,10 @@ You must visit the settings page after upgrading to ensure `.htaccess` rules are
 
 
 == Changelog ==
+
+= 1.2.5 =
+* Protected file are now visibly marked in the Media Library
+* Added download log
 
 = 1.2.4 =
 * Updated sanitizing method for array of $_POST values to satisfy plugin check

@@ -5,11 +5,12 @@
  * Plugin URI: https://plugins.zodan.nl/wordpress-authorized-downloads
  * Tags: downloads, files, authorization, protected download
  * Requires at least: 5.5
- * Tested up to: 6.8
+ * Tested up to: 6.9
  * Description: Adds an "Authorized only" meta field to attachments (visible in attachment edit screen and media modal) and manages a .htaccess rewrite section.
- * Version: 1.2.4
- * Stable Tag: 1.2.4
- * Author: Zodan (edited by ChatGPT)
+ * Version: 1.2.5
+ * Stable Tag: 1.2.5
+ * Author: Zodan
+ * Author URI: https://zodan.nl
  * Text Domain: z-authorized-downloads
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -19,10 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+require_once plugin_dir_path( __FILE__ ) . 'inc/class-zad-logger.php';
+
+
+
 class Z_Authorized_Downloads {
 
     protected $plugin_name = 'z-authorized-downloads';
-    protected $version = '1.2.4';
+    protected $version = '1.2.5';
     const HTACCESS_MARKER = 'Z Authorized Downloads';
     const OPTION_KEY = 'z_auth_att_options';
     const PROTECTED_PAGE_SLUG = 'protected-downloads';
@@ -37,11 +42,41 @@ class Z_Authorized_Downloads {
         add_filter( 'attachment_fields_to_edit', array( $this, 'add_field_to_media_modal' ), 10, 2 );
         add_filter( 'attachment_fields_to_save', array( $this, 'save_field_from_media_modal' ), 10, 2 );
 
+        // Add JS to mark protected files in the Media Grid view
+        add_action( 'admin_enqueue_scripts', array( $this, 'z_enqueue_media_grid_js' ) );
+        add_filter( 'wp_prepare_attachment_for_js',  array( $this, 'z_prepare_attachment_for_js' ), 10, 3 );
+        
+
+        // Add Protected column to Media List view
+        add_filter( 'manage_media_columns', function( $columns ) {
+            $columns['z_auth_protected'] = __( 'Protected', 'z-authorized-downloads' );
+            return $columns;
+        } );
+
+        add_action( 'manage_media_custom_column', function( $column_name, $post_id ) {
+            if ( $column_name !== 'z_auth_protected' ) {
+                return;
+            }
+            $meta_key = 'z-authorized-downloads_document_download_needs_auth';
+            $is_protected = get_post_meta( $post_id, $meta_key, true );
+
+            if ( $is_protected ) {
+                echo '<span class="dashicons dashicons-lock" title="' . esc_attr__( 'Authorized only', 'z-authorized-downloads' ) . '"></span>';
+            } else {
+                echo '<span class="dashicons dashicons-unlock"></span>';
+            }
+        }, 10, 2 );
+
+
         // Admin settings page
         add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
         add_action( 'admin_init', array( $this, 'register_settings' ) );
         add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), [ __CLASS__, 'add_plugin_settings_link' ] );
         add_action( 'admin_enqueue_scripts', array($this, 'admins_css'), 11, 1 );
+
+        // Handle log + ajax endpoint
+        add_action( 'admin_init', array( $this, 'zad_handle_clear_log_request' ) );
+        add_action( 'wp_ajax_zad_view_log', array( $this, 'zad_ajax_view_log' ) );
 
         // Template redirect for protected downloads
         add_action( 'template_redirect', array( $this, 'handle_protected_request' ) );
@@ -60,14 +95,14 @@ class Z_Authorized_Downloads {
         );
     }
 
+
     public function register_settings() {
         register_setting( self::OPTION_KEY, self::OPTION_KEY, array( $this, 'sanitize_options' ) );
         add_settings_section( 'main_section', __( 'Global Settings', 'z-authorized-downloads' ), '__return_false', self::OPTION_KEY );
         add_settings_field( 'filetypes', __( 'Protected File Types (comma-separated)', 'z-authorized-downloads' ), array( $this, 'render_filetypes_field' ), self::OPTION_KEY, 'main_section' );
         add_settings_field( 'default_roles', __( 'Default Allowed Roles', 'z-authorized-downloads' ), array( $this, 'render_default_roles_field' ), self::OPTION_KEY, 'main_section' );
+        add_settings_section( 'log_section', __( 'Download log', 'z-authorized-downloads' ), array( $this, 'render_log_section' ), self::OPTION_KEY );
         add_settings_section( 'help_section', __( 'Documentation', 'z-authorized-downloads' ), array( $this, 'render_settings_help_text' ), self::OPTION_KEY );
-        
-
     }
 
 	public static function add_plugin_settings_link( $links ) {
@@ -75,8 +110,6 @@ class Z_Authorized_Downloads {
 		array_unshift( $links, $settings_link );
 		return $links;
 	}
-
-
 
     public function sanitize_options( $options ) {
         $clean = array();
@@ -93,6 +126,7 @@ class Z_Authorized_Downloads {
         return $clean;
     }
 
+
     /**
      * Sanitize and wp_unslash an array of fields recursively
      */
@@ -104,11 +138,23 @@ class Z_Authorized_Downloads {
 
     }
 
+
     public function render_settings_page() {
         add_filter('admin_footer_text', array($this, 'z_admin_footer_print_thankyou'), 900);
 
         echo '<div class="wrap">';
         echo '<h1>' . esc_html__( 'Authorized Downloads Settings', 'z-authorized-downloads' ) . '</h1>';
+
+        // if ( isset( $_GET['log_cleared_done'] ) ) {
+        //     $cleared = sanitize_text_field( wp_unslash( $_GET['log_cleared_done'] ) );
+
+        //     if ( wp_verify_nonce( $cleared , 'zad_log_cleared') ) {
+        //         echo '<div class="notice notice-success"><p>' .
+        //             esc_html__( 'Download log has been cleared.', 'z-authorized-downloads' ) .
+        //         '</p></div>';
+        //     }
+        // }
+
         echo '<form method="post" action="options.php">';
         settings_fields( self::OPTION_KEY );
         do_settings_sections( self::OPTION_KEY );
@@ -116,16 +162,42 @@ class Z_Authorized_Downloads {
         echo '</form></div>';
     }
 
+
     public function admins_css($hook) {
         $plugins_url = plugin_dir_url( __FILE__ );
         wp_enqueue_style( 'zauthorizeddownloads-admin-css', $plugins_url . 'assets/admin-styles.css' , array(), $this->version );
     }
+
+    public function z_prepare_attachment_for_js( $response, $attachment, $meta ) {
+        $meta_key = 'z-authorized-downloads_document_download_needs_auth';
+        $response['z_protected'] = (bool) get_post_meta( $attachment->ID, $meta_key, true );
+
+        return $response;
+
+    }
+
+    public function z_enqueue_media_grid_js( $hook ) {
+        if ( $hook !== 'upload.php' ) {
+            return;
+        }
+        wp_enqueue_script(
+            'z-auth-media-grid',
+            plugin_dir_url( __FILE__ ) . 'assets/media-grid-protect.js',
+            array( 'media-views' ),
+            '1.0',
+            true
+        );
+    }
+
+
+
 
     public function render_filetypes_field() {
         $options = get_option( self::OPTION_KEY, array( 'filetypes' => '.pdf,.docx' ) );
         echo '<input type="text" name="' . esc_attr( self::OPTION_KEY ) . '[filetypes]" value="' . esc_attr( $options['filetypes'] ) . '" class="regular-text">';
         echo '<p class="description">' . esc_html__( 'Example: .pdf,.doc,.docx,.zip', 'z-authorized-downloads' ) . '</p>';
     }
+
 
     public function render_default_roles_field() {
         $options = get_option( self::OPTION_KEY, array() );
@@ -145,6 +217,26 @@ class Z_Authorized_Downloads {
         echo '<p class="description">' . esc_html__( 'If no specific roles are set per file, only these roles will be allowed to download protected files.', 'z-authorized-downloads' ) . '</p>';
         echo '</fieldset>';
     }
+
+
+        public function render_log_section() {
+            ?>
+                <div class="zad-log-box">
+                    <p>
+                        <strong><?php esc_html_e( 'Current log size:', 'z-authorized-downloads' ); ?></strong>
+                        <?php echo esc_html( ZAD_Logger::get_log_size_human() ); ?>
+                        |
+                        <a href="<?php echo esc_url( admin_url( 'admin-ajax.php?action=zad_view_log' ) ); ?>" target="_blank" rel="noopener noreferrer" class="has-dashicon"><?php
+                            esc_html_e( 'View log', 'z-authorized-downloads' );
+                        ?> <i class="dashicons dashicons-external"></i></a>
+                    </p>
+                    <?php wp_nonce_field( 'zad_clear_log_action', 'zad_clear_log_action' ); ?>
+                    <?php submit_button( __( 'Clear Download Log', 'z-authorized-downloads' ), 'delete', 'zad_clear_log', false ); ?>
+                </div>
+            <?php
+        }
+
+
 
     public function render_settings_help_text() {
         echo '<p>' . esc_html__( 'The above settings are the global settings for all protected file types.', 'z-authorized-downloads' ) . '</p>';
@@ -173,7 +265,7 @@ class Z_Authorized_Downloads {
         $meta_roles_key = $this->plugin_name . '_authorized_roles';
         $roles_allowed  = (array) get_post_meta( $post_id, $meta_roles_key, true );
 
-        global $wp_roles;
+        $wp_roles = wp_roles();
         if ( empty( $wp_roles ) ) {
             $wp_roles = new WP_Roles();
         }
@@ -184,6 +276,7 @@ class Z_Authorized_Downloads {
             : $meta_roles_key . '[]';
 
         ob_start();
+
         ?>
         <div class="z-auth-roles">
             <p><strong><?php esc_html_e( 'Allow only these roles:', 'z-authorized-downloads' ); ?></strong></p>
@@ -224,7 +317,6 @@ class Z_Authorized_Downloads {
     }
 
 
-
     /** ---------------- META BOX ---------------- */
     public function setup_attachment_metaboxes() {
         add_meta_box( 'authorized_downloads_meta_box', __( 'Authorize', 'z-authorized-downloads' ), array( $this, 'display_authorized_downloads_meta_box' ), 'attachment', 'side', 'high' );
@@ -233,9 +325,16 @@ class Z_Authorized_Downloads {
     public function display_authorized_downloads_meta_box( $post ) {
         wp_nonce_field( $this->plugin_name . '_attachment_meta_box', $this->plugin_name . '_attachment_meta_box_nonce' );
 
-        echo wp_kses_post( $this->render_needs_auth_ui( $post->ID ) );
-        echo wp_kses_post( $this->render_authorized_roles_ui( $post->ID ) );
-
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitized via wp_kses with custom whitelist
+        echo wp_kses(
+            $this->render_needs_auth_ui( $post->ID ),
+            $this->allowed_admin_form_tags()
+        );
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitized via wp_kses with custom whitelist
+        echo wp_kses(
+            $this->render_authorized_roles_ui( $post->ID ),
+            $this->allowed_admin_form_tags()
+        );
     }
 
 
@@ -325,6 +424,7 @@ class Z_Authorized_Downloads {
         }
     }
 
+
     /** ---------------- META MODAL ---------------- */
     public function add_field_to_media_modal( $form_fields, $post ) {
         $meta_auth_key  = $this->plugin_name . '_document_download_needs_auth';
@@ -344,6 +444,7 @@ class Z_Authorized_Downloads {
 
         return $form_fields;
     }
+
 
     public function save_field_from_media_modal( $post, $attachment ) {
         $meta_auth_key  = $this->plugin_name . '_document_download_needs_auth';
@@ -367,6 +468,29 @@ class Z_Authorized_Downloads {
         return $post;
     }
 
+    // Check if the file requested is in the general options filetypes list
+    public function file_requires_auth_global( $filename ) {
+
+        $options = get_option( self::OPTION_KEY );
+        $filetypes = $options['filetypes'];
+
+        $exts = array_filter( array_map( 'trim', explode( ',', $filetypes ) ) );
+        $exts = array_values( array_filter( array_map( function ( $ext ) {
+            return ltrim( $ext, '.' );
+        }, $exts ) ) );
+
+        $filename_ext = pathinfo($filename, PATHINFO_EXTENSION);
+
+
+        if ( ! empty( $exts ) && in_array($filename_ext, $exts) ) {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+
+
     /** ---------------- PROTECTED DOWNLOAD HANDLER ---------------- */
     public function handle_protected_request() {
         if ( ! is_page( self::PROTECTED_PAGE_SLUG ) ) {
@@ -386,37 +510,67 @@ class Z_Authorized_Downloads {
             wp_die( esc_html__( 'File not found.', 'z-authorized-downloads' ), esc_html__( 'Error', 'z-authorized-downloads' ), array( 'response' => 404 ) );
         }
 
+        // 1. Check if auth is needed on the file level
         $meta_key = $this->plugin_name . '_document_download_needs_auth';
-        $requires_auth = get_post_meta( $attachment->ID, $meta_key, true );
+        $requires_auth_by_file = get_post_meta( $attachment->ID, $meta_key, true );
 
-if ( $requires_auth ) {
-    if ( ! is_user_logged_in() ) {
-        auth_redirect();
-        exit;
-    }
+        // 2. Check if auth is needed by the plugin settings
+        $requires_auth_global = $this->file_requires_auth_global( $file );
 
-    $meta_roles_key = $this->plugin_name . '_authorized_roles';
-    $allowed_roles = (array) get_post_meta( $attachment->ID, $meta_roles_key, true );
 
-    if ( empty( $allowed_roles ) ) {
-        $options = get_option( self::OPTION_KEY, array() );
-        $allowed_roles = isset( $options['default_roles'] ) ? (array) $options['default_roles'] : array();
-    }
+        if ( $requires_auth_by_file || $requires_auth_global ) {
+            if ( ! is_user_logged_in() ) {
+                auth_redirect();
+                exit;
+            }
 
-    if ( ! empty( $allowed_roles ) ) {
-        $user = wp_get_current_user();
-        $user_roles = (array) $user->roles;
-        $intersection = array_intersect( $user_roles, $allowed_roles );
-
-        if ( empty( $intersection ) ) {
-            wp_die(
-                esc_html__( 'You do not have permission to download this file.', 'z-authorized-downloads' ),
-                esc_html__( 'Access Denied', 'z-authorized-downloads' ),
-                array( 'response' => 403 )
+            /**
+             * Allow external plugins to impose additional authorization constraints.
+             *
+             * @param bool       $authorized Current authorization state (default: true).
+             * @param WP_Post    $attachment WP attachment object.
+             * @param WP_User    $user       Current user.
+             *
+             * Return false inside the filter to block the download.
+             */
+            $extra_check = apply_filters(
+                'zad_extra_authorization_checks',
+                true, // Start assumption
+                $attachment,
+                wp_get_current_user()
             );
+
+            if ( $extra_check === false ) {
+                wp_die(
+                    esc_html__( 'You do not have permission to download this file (extra rules).', 'z-authorized-downloads' ),
+                    esc_html__( 'Access Denied', 'z-authorized-downloads' ),
+                    array( 'response' => 403 )
+                );
+            }
+
+
+            $meta_roles_key = $this->plugin_name . '_authorized_roles';
+            $allowed_roles = (array) get_post_meta( $attachment->ID, $meta_roles_key, true );
+
+            if ( empty( $allowed_roles ) ) {
+                $options = get_option( self::OPTION_KEY, array() );
+                $allowed_roles = isset( $options['default_roles'] ) ? (array) $options['default_roles'] : array();
+            }
+
+            if ( ! empty( $allowed_roles ) ) {
+                $user = wp_get_current_user();
+                $user_roles = (array) $user->roles;
+                $intersection = array_intersect( $user_roles, $allowed_roles );
+
+                if ( empty( $intersection ) ) {
+                    wp_die(
+                        esc_html__( 'You do not have permission to download this file.', 'z-authorized-downloads' ),
+                        esc_html__( 'Access Denied', 'z-authorized-downloads' ),
+                        array( 'response' => 403 )
+                    );
+                }
+            }
         }
-    }
-}
 
         $filepath = get_attached_file( $attachment->ID );
 
@@ -440,6 +594,26 @@ if ( $requires_auth ) {
             wp_die( esc_html__( 'Cannot read file.', 'z-authorized-downloads' ), esc_html__( 'Error', 'z-authorized-downloads' ), array( 'response' => 500 ) );
         }
 
+        if ( is_user_logged_in() ) {
+
+            $user  = wp_get_current_user();
+            $roles = implode( ',', (array) $user->roles );
+
+            ZAD_Logger::log(
+                sprintf(
+                    'DOWNLOAD OK | user_id=%d | username=%s | roles=%s | attachment_id=%d | file=%s',
+                    $user->ID,
+                    $user->user_login,
+                    $roles,
+                    $attachment->ID,
+                    $file
+                )
+            );
+        }
+
+
+
+
         // Correct headers for file download / inline display
         if ( ! headers_sent() ) {
             header( 'Content-Type: ' . esc_attr( get_post_mime_type( $attachment->ID ) ) );
@@ -454,8 +628,8 @@ if ( $requires_auth ) {
         exit;
     }
 
-    /** ---------------- HTACCESS MANAGEMENT ---------------- */
 
+    /** ---------------- HTACCESS MANAGEMENT ---------------- */
     public static function generate_htaccess_rules( $filetypes_csv ) {
         // $rules = array( '# BEGIN ' . self::HTACCESS_MARKER );
 
@@ -472,7 +646,6 @@ if ( $requires_auth ) {
         // $rules[] = '# END ' . self::HTACCESS_MARKER;
         return $rules;
     }
-
 
 
     /**
@@ -508,6 +681,7 @@ if ( $requires_auth ) {
         return true;
     }
 
+
     /** ---------------- ACTIVATION / DEACTIVATION ---------------- */
     public static function activate() {
         $page = get_page_by_path( self::PROTECTED_PAGE_SLUG );
@@ -536,6 +710,7 @@ if ( $requires_auth ) {
             insert_with_markers( $htaccess_file, self::HTACCESS_MARKER, array() );
         }
     }
+
 
     /**
      * Get attachment by filename using direct DB query but with caching and proper escaping.
@@ -567,13 +742,131 @@ if ( $requires_auth ) {
         return $result;
     }
 
+
+    public function zad_handle_clear_log_request() {
+
+        if ( ! isset( $_POST['zad_clear_log'] ) ) {
+            return;
+        }
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            return;
+        }
+
+        if ( empty($_POST['zad_clear_log_action']) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['zad_clear_log_action'] ) ), 'zad_clear_log_action' ) ) {
+            return;
+        }
+
+        // All fine, let's continue
+        ZAD_Logger::clear_log();
+
+        wp_safe_redirect(
+            wp_nonce_url( admin_url( 'options-general.php?page=' . $this->plugin_name . '&zad_log_cleared=1' ), 'log_cleared_done' )         
+        );
+        exit;
+    }
+
+
+    public function zad_ajax_view_log() {
+        require_once ( ABSPATH . '/wp-admin/includes/file.php' );
+        WP_Filesystem();
+         global $wp_filesystem;
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die( esc_html__( 'Access denied.', 'z-authorized-downloads' ), 403 );
+        }
+
+        $file = ZAD_Logger::get_log_file_path();
+
+        if ( ! file_exists( $file ) ) {
+            wp_die( esc_html__( 'Log file does not exist.', 'z-authorized-downloads' ) );
+        }
+
+        // Send safe no-index headers
+        nocache_headers();
+        header( 'Content-Type: text/plain; charset=utf-8' );
+        header( 'Content-Disposition: inline; filename="z-authorized-downloads.log"' );
+        header( 'X-Robots-Tag: noindex, nofollow', true );
+
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- outputting raw log text
+        echo $wp_filesystem->get_contents( $file );
+        exit;
+    }
+
+
+
+    /**
+     * Allowed HTML tags for admin form UI.
+     * More permissive than wp_kses_post(), but still safe and review-friendly.
+     */
+    private function allowed_admin_form_tags() {
+        return [
+            'input'  => [
+                'type'        => true,
+                'name'        => true,
+                'value'       => true,
+                'id'          => true,
+                'class'       => true,
+                'checked'     => true,
+                'selected'    => true,
+                'disabled'    => true,
+                'readonly'    => true,
+                'placeholder' => true,
+                'style'       => true,
+                'data-*'      => true,
+            ],
+            'select' => [
+                'name'     => true,
+                'id'       => true,
+                'class'    => true,
+                'multiple' => true,
+            ],
+            'option' => [
+                'value'    => true,
+                'selected' => true,
+            ],
+            'label' => [
+                'for'   => true,
+                'class' => true,
+            ],
+            'textarea' => [
+                'name'        => true,
+                'id'          => true,
+                'class'       => true,
+                'rows'        => true,
+                'cols'        => true,
+                'placeholder' => true,
+            ],
+            'button' => [
+                'type'  => true,
+                'class' => true,
+            ],
+            'fieldset' => [ 'class' => true ],
+            'legend'   => [ 'class' => true ],
+            'div'      => [ 'class' => true, 'style' => true ],
+            'p'        => [ 'class' => true ],
+            'span'     => [ 'class' => true ],
+            'br'       => [],
+        ];
+    }
+
+
+
+
+
+
+
+
+
+
+
     // Print a thankyou notice
     public function z_admin_footer_print_thankyou( $data ) {
         $data = '<p class="zThanks"><a href="https://zodan.nl" target="_blank" rel="noreferrer">' .
-                    esc_html__('Made with', 'z-authorized-downloads') . 
-                    '<svg id="heart" data-name="heart" xmlns="http://www.w3.org/2000/svg" width="745.2" height="657.6" version="1.1" viewBox="0 0 745.2 657.6"><path class="heart" d="M372,655.6c-2.8,0-5.5-1.3-7.2-3.6-.7-.9-71.9-95.4-159.9-157.6-11.7-8.3-23.8-16.3-36.5-24.8-60.7-40.5-123.6-82.3-152-151.2C0,278.9-1.4,217.6,12.6,158.6,28,93.5,59,44.6,97.8,24.5,125.3,10.2,158.1,2.4,190.2,2.4s.3,0,.4,0c34.7,0,66.5,9,92.2,25.8,22.4,14.6,70.3,78,89.2,103.7,18.9-25.7,66.8-89,89.2-103.7,25.7-16.8,57.6-25.7,92.2-25.8,32.3-.1,65.2,7.8,92.8,22.1h0c38.7,20.1,69.8,69,85.2,134.1,14,59.1,12.5,120.3-3.8,159.8-28.5,69-91.3,110.8-152,151.2-12.8,8.5-24.8,16.5-36.5,24.8-88.1,62.1-159.2,156.6-159.9,157.6-1.7,2.3-4.4,3.6-7.2,3.6Z"></path></svg>' .
-                    esc_html__('by Zodan', 'z-authorized-downloads') .
-                '</a></p>';
+            esc_html__('Made with', 'z-authorized-downloads') . 
+            '<svg id="heart" data-name="heart" xmlns="http://www.w3.org/2000/svg" width="745.2" height="657.6" version="1.1" viewBox="0 0 745.2 657.6"><path class="heart" d="M372,655.6c-2.8,0-5.5-1.3-7.2-3.6-.7-.9-71.9-95.4-159.9-157.6-11.7-8.3-23.8-16.3-36.5-24.8-60.7-40.5-123.6-82.3-152-151.2C0,278.9-1.4,217.6,12.6,158.6,28,93.5,59,44.6,97.8,24.5,125.3,10.2,158.1,2.4,190.2,2.4s.3,0,.4,0c34.7,0,66.5,9,92.2,25.8,22.4,14.6,70.3,78,89.2,103.7,18.9-25.7,66.8-89,89.2-103.7,25.7-16.8,57.6-25.7,92.2-25.8,32.3-.1,65.2,7.8,92.8,22.1h0c38.7,20.1,69.8,69,85.2,134.1,14,59.1,12.5,120.3-3.8,159.8-28.5,69-91.3,110.8-152,151.2-12.8,8.5-24.8,16.5-36.5,24.8-88.1,62.1-159.2,156.6-159.9,157.6-1.7,2.3-4.4,3.6-7.2,3.6Z"></path></svg>' .
+            esc_html__('by Zodan', 'z-authorized-downloads') .
+        '</a></p>';
 
         return $data;
     }
