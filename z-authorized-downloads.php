@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: Z Authorized Downloads
+ * Plugin Name: Zodan Authorized Downloads
  * Contributors: zodannl, martenmoolenaar
  * Plugin URI: https://plugins.zodan.nl/wordpress-authorized-downloads
  * Tags: downloads, files, authorization, protected download
@@ -24,7 +24,7 @@ require_once plugin_dir_path( __FILE__ ) . 'inc/class-zad-logger.php';
 
 
 
-class Z_Authorized_Downloads {
+class Zodan_Authorized_Downloads {
 
     protected $plugin_name = 'z-authorized-downloads';
     protected $version = '1.2.5';
@@ -873,7 +873,7 @@ class Z_Authorized_Downloads {
 
 }
 
-$GLOBALS['z_authorized_downloads'] = new Z_Authorized_Downloads();
+$GLOBALS['z_authorized_downloads'] = new Zodan_Authorized_Downloads();
 register_activation_hook( __FILE__, array( 'Z_Authorized_Downloads', 'activate' ) );
 register_deactivation_hook( __FILE__, array( 'Z_Authorized_Downloads', 'deactivate' ) );
 

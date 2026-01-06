@@ -2,7 +2,7 @@
 /**
  * Logger for protected download events.
  *
- * @package Z_Authorized_Downloads
+ * @package Zodan_Authorized_Downloads
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

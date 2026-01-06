@@ -1,4 +1,4 @@
-=== Z Authorized Downloads ===
+=== Zodan Authorized Downloads ===
 Contributors: zodannl, martenmoolenaar
 Tags: protected downloads, authorization, files, attachments, downloads
 Requires at least: 5.5
