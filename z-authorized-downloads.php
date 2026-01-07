@@ -7,8 +7,8 @@
  * Requires at least: 5.5
  * Tested up to: 6.9
  * Description: Adds an "Authorized only" meta field to attachments (visible in attachment edit screen and media modal) and manages a .htaccess rewrite section.
- * Version: 1.2.5
- * Stable Tag: 1.2.5
+ * Version: 1.2.6
+ * Stable Tag: 1.2.6
  * Author: Zodan
  * Author URI: https://zodan.nl
  * Text Domain: z-authorized-downloads
@@ -27,8 +27,8 @@ require_once plugin_dir_path( __FILE__ ) . 'inc/class-zad-logger.php';
 class Zodan_Authorized_Downloads {
 
     protected $plugin_name = 'z-authorized-downloads';
-    protected $version = '1.2.5';
-    const HTACCESS_MARKER = 'Z Authorized Downloads';
+    protected $version = '1.2.6';
+    const HTACCESS_MARKER = 'Zodan Authorized Downloads';
     const OPTION_KEY = 'z_auth_att_options';
     const PROTECTED_PAGE_SLUG = 'protected-downloads';
     const CACHE_GROUP = 'z_authorized_downloads';

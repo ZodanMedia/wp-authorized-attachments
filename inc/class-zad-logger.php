@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class ZAD_Logger {
 
-    const LOG_FILENAME = 'z-authorized-downloads.log';
+    const LOG_FILENAME = 'zodan-authorized-downloads.log';
 
     /**
      * Get path to log file (inside uploads directory).

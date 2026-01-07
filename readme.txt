@@ -3,8 +3,8 @@ Contributors: zodannl, martenmoolenaar
 Tags: protected downloads, authorization, files, attachments, downloads
 Requires at least: 5.5
 Tested up to: 6.9
-Version: 1.2.5
-Stable tag: 1.2.5
+Version: 1.2.6
+Stable tag: 1.2.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -59,6 +59,9 @@ You must visit the settings page after upgrading to ensure `.htaccess` rules are
 
 
 == Changelog ==
+
+= 1.2.6 =
+* Name changes
 
 = 1.2.5 =
 * Protected file are now visibly marked in the Media Library
