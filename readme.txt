@@ -2,7 +2,7 @@
 Contributors: zodannl, martenmoolenaar
 Tags: protected downloads, authorization, files, attachments, downloads
 Requires at least: 5.5
-Tested up to: 6.9
+Tested up to: 7.0
 Version: 1.2.7
 Stable tag: 1.2.7
 License: GPLv2 or later
@@ -84,7 +84,7 @@ You must visit the settings page after upgrading to ensure `.htaccess` rules are
 * Fixed Bug in handling the meta-box update function where changes were not saved correctly.
 
 = 1.2.0 =
-* Renamed plugin to Z Authorized Downloads.
+* Renamed plugin to Zodan Authorized Downloads.
 * Added default Allowed roles to download files.
 * Added file-specific Allowed roles to the media file meta-box.
 
