@@ -2,7 +2,7 @@
 Contributors: zodannl, martenmoolenaar
 Tags: protected downloads, authorization, files, attachments, downloads
 Requires at least: 5.5
-Tested up to: 7.0
+Tested up to: 7.1.2
 Version: 1.2.7
 Stable tag: 1.2.7
 License: GPLv2 or later

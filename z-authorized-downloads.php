@@ -5,7 +5,7 @@
  * Plugin URI: https://plugins.zodan.nl/wordpress-authorized-downloads
  * Tags: downloads, files, authorization, protected download
  * Requires at least: 5.5
- * Tested up to: 7.0
+ * Tested up to: 7.1.2
  * Description: Adds an "Authorized only" meta field to attachments (visible in attachment edit screen and media modal) and manages a .htaccess rewrite section.
  * Version: 1.2.7
  * Stable Tag: 1.2.7
@@ -632,7 +632,7 @@ class Zodan_Authorized_Downloads {
     /** ---------------- HTACCESS MANAGEMENT ---------------- */
     public static function generate_htaccess_rules( $filetypes_csv ) {
         // $rules = array( '# BEGIN ' . self::HTACCESS_MARKER );
-
+        $rules = array();
         $exts = array_filter( array_map( 'trim', explode( ',', $filetypes_csv ) ) );
         $exts = array_values( array_filter( array_map( function ( $ext ) {
             return ltrim( $ext, '.' );
